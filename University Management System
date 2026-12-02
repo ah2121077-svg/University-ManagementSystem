@@ -815,3 +815,223 @@ class UniversityManagementSystem:
                 credit_hours=?
             WHERE course_id=?
             """,
+ (name, dept, hours, cid)
+        )
+
+        self.conn.commit()
+
+        messagebox.showinfo(
+            "Success",
+            "Course updated successfully"
+        )
+
+        self.open_courses()
+            # ENROLLMENT
+
+    def open_enrollment(self):
+
+        self.cursor.execute(
+            "SELECT student_id, name FROM students"
+        )
+
+        students = [
+            (f"{name} - {sid}", sid)
+            for sid, name in self.cursor.fetchall()
+        ]
+
+        self.cursor.execute(
+            "SELECT course_id, course_name FROM courses"
+        )
+
+        courses = [
+            (f"{name} - {cid}", cid)
+            for cid, name in self.cursor.fetchall()
+        ]
+
+        self.create_page(
+            "Enrollment Management",
+            [
+                ("student", "Select Student", "combo", students),
+                ("course", "Select Course", "combo", courses)
+            ],
+            "Enroll Student",
+            self.add_enrollment,
+            """
+            SELECT students.name, courses.course_name
+            FROM enrollments
+            JOIN students
+            ON enrollments.student_id = students.student_id
+            JOIN courses
+            ON enrollments.course_id = courses.course_id
+            """,
+            lambda r: f"Student: {r[0]} | Course: {r[1]}"
+        )
+
+    def add_enrollment(self):
+
+        sid = self.get_selected_id("student")
+        cid = self.get_selected_id("course")
+
+        if not sid or not cid:
+            messagebox.showwarning(
+                "Warning",
+                "Select student and course"
+            )
+            return
+
+        try:
+
+            self.cursor.execute(
+                """
+                INSERT INTO enrollments (student_id, course_id)
+                VALUES (?, ?)
+                """,
+                (sid, cid)
+            )
+
+            self.conn.commit()
+
+            messagebox.showinfo(
+                "Success",
+                "Enrollment completed"
+            )
+
+            self.open_enrollment()
+
+        except sqlite3.IntegrityError:
+
+            messagebox.showerror(
+                "Error",
+                "Already enrolled"
+            )
+
+    # GRADES
+
+    def open_grades(self):
+
+        self.cursor.execute(
+            "SELECT student_id, name FROM students"
+        )
+
+        students = [
+            (f"{name} - {sid}", sid)
+            for sid, name in self.cursor.fetchall()
+        ]
+
+        self.cursor.execute(
+            "SELECT course_id, course_name FROM courses"
+        )
+
+        courses = [
+            (f"{name} - {cid}", cid)
+            for cid, name in self.cursor.fetchall()
+        ]
+
+        self.create_page(
+            "Grades Management",
+            [
+                ("student", "Select Student", "combo", students),
+                ("course", "Select Course", "combo", courses),
+                ("grade", "Grade (0 - 100)", "entry", [])
+            ],
+            "Save Grade",
+            self.add_grade,
+            """
+            SELECT students.name, courses.course_name, grades.grade
+            FROM grades
+            JOIN students
+            ON grades.student_id = students.student_id
+            JOIN courses
+            ON grades.course_id = courses.course_id
+            """,
+            lambda r: (
+                f"Student: {r[0]} | Course: {r[1]} | Grade: {r[2]}"
+            )
+        )
+
+    def add_grade(self):
+
+        sid = self.get_selected_id("student")
+        cid = self.get_selected_id("course")
+        grade_text = self.get_value("grade")
+
+        if not sid or not cid or not grade_text:
+            messagebox.showwarning(
+                "Warning",
+                "Fill all fields"
+            )
+            return
+
+        try:
+
+            grade = float(grade_text)
+
+            if grade < 0 or grade > 100:
+                raise ValueError
+
+        except ValueError:
+
+            messagebox.showerror(
+                "Error",
+                "Grade must be from 0 to 100"
+            )
+            return
+
+        self.cursor.execute(
+            """
+            SELECT student_id
+            FROM enrollments
+            WHERE student_id=? AND course_id=?
+            """,
+            (sid, cid)
+        )
+
+        if self.cursor.fetchone() is None:
+
+            messagebox.showerror(
+                "Error",
+                "Enroll student in this course first"
+            )
+            return
+
+        try:
+
+            self.cursor.execute(
+                """
+                INSERT INTO grades (student_id, course_id, grade)
+                VALUES (?, ?, ?)
+                """,
+                (sid, cid, grade)
+            )
+
+            self.conn.commit()
+
+            messagebox.showinfo(
+                "Success",
+                "Grade saved"
+            )
+
+            self.open_grades()
+
+        except sqlite3.IntegrityError:
+
+            messagebox.showerror(
+                "Error",
+                "Grade already exists"
+            )
+
+    # CLOSE PROGRAM
+
+    def close_program(self):
+
+        self.conn.close()
+        self.root.destroy()
+
+
+# RUN PROGRAM
+
+root = tk.Tk()
+
+app = UniversityManagementSystem(root)
+
+root.mainloop()
