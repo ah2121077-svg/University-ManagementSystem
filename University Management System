@@ -1,0 +1,817 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import sqlite3
+
+
+class UniversityManagementSystem:
+
+    def __init__(self, root):
+        self.root = root
+        self.root.title("University Management System")
+        self.root.geometry("900x600")
+        self.root.configure(bg="#FFF8FB")
+
+        self.conn = sqlite3.connect("university_fixed.db")
+        self.cursor = self.conn.cursor()
+
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS students (
+                student_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                department TEXT NOT NULL
+            )
+        """)
+
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS departments (
+                department_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                department_name TEXT UNIQUE NOT NULL
+            )
+        """)
+
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS courses (
+                course_id TEXT PRIMARY KEY,
+                course_name TEXT NOT NULL,
+                department TEXT NOT NULL,
+                credit_hours INTEGER NOT NULL
+            )
+        """)
+
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS enrollments (
+                enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id TEXT NOT NULL,
+                course_id TEXT NOT NULL,
+                UNIQUE(student_id, course_id)
+            )
+        """)
+
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS grades (
+                grade_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id TEXT NOT NULL,
+                course_id TEXT NOT NULL,
+                grade REAL NOT NULL,
+                UNIQUE(student_id, course_id)
+            )
+        """)
+
+        self.conn.commit()
+
+        self.root.protocol(
+            "WM_DELETE_WINDOW",
+            self.close_program
+        )
+
+        self.show_login()
+
+    # GENERAL FUNCTIONS
+
+    def clear_screen(self):
+        for widget in self.root.winfo_children():
+            widget.destroy()
+
+    def make_button(self, text, command):
+        return tk.Button(
+            self.root,
+            text=text,
+            command=command,
+            bg="#E88BAF",
+            fg="white",
+            font=("Arial", 11, "bold"),
+            width=25,
+            relief="flat"
+        )
+
+    def show_rows(self, query, formatter):
+        self.listbox.delete(0, tk.END)
+
+        self.cursor.execute(query)
+
+        for row in self.cursor.fetchall():
+            self.listbox.insert(
+                tk.END,
+                formatter(row)
+            )
+
+    # LOGIN
+
+    def show_login(self):
+        self.clear_screen()
+
+        tk.Label(
+            self.root,
+            text="University Management System",
+            font=("Arial", 22, "bold"),
+            bg="#FFF8FB",
+            fg="#C85B87"
+        ).pack(pady=40)
+
+        tk.Label(
+            self.root,
+            text="Username",
+            bg="#FFF8FB"
+        ).pack()
+
+        self.username = tk.Entry(self.root)
+        self.username.pack(pady=5)
+
+        tk.Label(
+            self.root,
+            text="Password",
+            bg="#FFF8FB"
+        ).pack()
+
+        self.password = tk.Entry(
+            self.root,
+            show="*"
+        )
+        self.password.pack(pady=5)
+
+        self.make_button(
+            "Login",
+            self.login
+        ).pack(pady=20)
+
+    def login(self):
+        if (
+            self.username.get() == "admin"
+            and self.password.get() == "1234"
+        ):
+            self.open_dashboard()
+
+        else:
+            messagebox.showerror(
+                "Error",
+                "Invalid username or password"
+            )
+                # DASHBOARD
+
+    def open_dashboard(self):
+        self.clear_screen()
+
+        tk.Label(
+            self.root,
+            text="University Dashboard",
+            font=("Arial", 22, "bold"),
+            bg="#FFF8FB",
+            fg="#C85B87"
+        ).pack(pady=30)
+
+        buttons = [
+            ("Students Management", self.open_students),
+            ("Departments Management", self.open_departments),
+            ("Courses Management", self.open_courses),
+            ("Enrollment Management", self.open_enrollment),
+            ("Grades Management", self.open_grades),
+            ("Logout", self.show_login)
+        ]
+
+        for text, command in buttons:
+            self.make_button(
+                text,
+                command
+            ).pack(pady=7)
+
+    # COMMON PAGE
+
+    def create_page(
+        self, title, fields, button_text,
+        action, query, formatter, extra_buttons=None
+    ):
+        self.clear_screen()
+
+        self.inputs = {}
+        self.options = {}
+
+        tk.Label(
+            self.root,
+            text=title,
+            font=("Arial", 20, "bold"),
+            bg="#FFF8FB",
+            fg="#C85B87"
+        ).pack(pady=12)
+
+        for key, label, kind, choices in fields:
+
+            tk.Label(
+                self.root,
+                text=label,
+                bg="#FFF8FB"
+            ).pack()
+
+            if kind == "combo":
+
+                widget = ttk.Combobox(
+                    self.root,
+                    width=35,
+                    state="readonly",
+                    values=[item[0] for item in choices]
+                )
+
+                self.options[key] = dict(choices)
+
+            else:
+                widget = tk.Entry(
+                    self.root,
+                    width=38
+                )
+
+            widget.pack(pady=4)
+
+            self.inputs[key] = widget
+
+        self.make_button(
+            button_text,
+            action
+        ).pack(pady=8)
+
+        if extra_buttons:
+
+            for button_text, button_action in extra_buttons:
+
+                self.make_button(
+                    button_text,
+                    button_action
+                ).pack(pady=4)
+
+        self.listbox = tk.Listbox(
+            self.root,
+            width=90,
+            height=9
+        )
+
+        self.listbox.pack(pady=8)
+
+        self.make_button(
+            "Back",
+            self.open_dashboard
+        ).pack(pady=5)
+
+        self.show_rows(
+            query,
+            formatter
+        )
+
+    def get_value(self, key):
+        return self.inputs[key].get().strip()
+
+    def get_selected_id(self, key):
+        selected = self.get_value(key)
+        return self.options[key].get(selected)
+
+    # STUDENTS
+
+    def open_students(self):
+        self.create_page(
+            "Students Management",
+            [
+                ("name", "Student Name", "entry", []),
+                ("id", "Student ID", "entry", []),
+                ("department", "Department", "entry", [])
+            ],
+            "Add Student",
+            self.add_student,
+            "SELECT student_id, name, department FROM students",
+            lambda r: f"ID: {r[0]} | Name: {r[1]} | Department: {r[2]}",
+            [
+                ("Update Student", self.update_student),
+                ("Delete Student", self.delete_student),
+                ("Search Student", self.search_student),
+                ("Show All Students", self.open_students)
+            ]
+        )
+
+    def add_student(self):
+
+        name = self.get_value("name")
+        sid = self.get_value("id")
+        dept = self.get_value("department")
+
+        if not name or not sid or not dept:
+
+            messagebox.showwarning(
+                "Warning",
+                "Fill all fields"
+            )
+            return
+
+        try:
+
+            self.cursor.execute(
+                "INSERT INTO students VALUES (?, ?, ?)",
+                (sid, name, dept)
+            )
+
+            self.conn.commit()
+
+            messagebox.showinfo(
+                "Success",
+                "Student added"
+            )
+
+            self.open_students()
+
+        except sqlite3.IntegrityError:
+
+            messagebox.showerror(
+                "Error",
+                "Student ID already exists"
+            )
+
+    def update_student(self):
+
+        name = self.get_value("name")
+        sid = self.get_value("id")
+        dept = self.get_value("department")
+
+        if not name or not sid or not dept:
+
+            messagebox.showwarning(
+                "Warning",
+                "Fill all fields"
+            )
+            return
+
+        self.cursor.execute(
+            "SELECT student_id FROM students WHERE student_id=?",
+            (sid,)
+        )
+
+        if self.cursor.fetchone() is None:
+
+            messagebox.showerror(
+                "Error",
+                "Student ID does not exist"
+            )
+            return
+
+        self.cursor.execute(
+            """
+            UPDATE students
+            SET name=?, department=?
+            WHERE student_id=?
+            """,
+            (name, dept, sid)
+        )
+
+        self.conn.commit()
+
+        messagebox.showinfo(
+            "Success",
+            "Student updated successfully"
+        )
+
+        self.open_students()
+
+    def delete_student(self):
+
+        sid = self.get_value("id")
+
+        if not sid:
+
+            messagebox.showwarning(
+                "Warning",
+                "Enter Student ID"
+            )
+            return
+
+        self.cursor.execute(
+            "SELECT student_id FROM students WHERE student_id=?",
+            (sid,)
+        )
+
+        if self.cursor.fetchone() is None:
+
+            messagebox.showerror(
+                "Error",
+                "Student ID does not exist"
+            )
+            return
+
+        confirm = messagebox.askyesno(
+            "Confirm Delete",
+            "Are you sure you want to delete this student?"
+        )
+
+        if not confirm:
+            return
+
+        self.cursor.execute(
+            "DELETE FROM grades WHERE student_id=?",
+            (sid,)
+        )
+
+        self.cursor.execute(
+            "DELETE FROM enrollments WHERE student_id=?",
+            (sid,)
+        )
+
+        self.cursor.execute(
+            "DELETE FROM students WHERE student_id=?",
+            (sid,)
+        )
+
+        self.conn.commit()
+
+        messagebox.showinfo(
+            "Success",
+            "Student deleted successfully"
+        )
+
+        self.open_students()
+
+    def search_student(self):
+
+        search_value = self.get_value("id")
+
+        if not search_value:
+            search_value = self.get_value("name")
+
+        if not search_value:
+
+            messagebox.showwarning(
+                "Warning",
+                "Enter Student ID or Name"
+            )
+            return
+
+        self.listbox.delete(0, tk.END)
+
+        self.cursor.execute(
+            """
+            SELECT student_id, name, department
+            FROM students
+            WHERE student_id LIKE ? OR name LIKE ?
+            """,
+            (
+                f"%{search_value}%",
+                f"%{search_value}%"
+            )
+        )
+
+        rows = self.cursor.fetchall()
+
+        if not rows:
+
+            messagebox.showinfo(
+                "Search",
+                "No student found"
+            )
+            return
+
+        for row in rows:
+
+            self.listbox.insert(
+                tk.END,
+                f"ID: {row[0]} | Name: {row[1]} | Department: {row[2]}"
+            )
+                # DEPARTMENTS
+
+    def open_departments(self):
+        self.create_page(
+            "Departments Management",
+            [
+                ("name", "Department Name", "entry", []),
+                ("new_name", "New Department Name (for Update)", "entry", [])
+            ],
+            "Add Department",
+            self.add_department,
+            "SELECT department_name FROM departments",
+            lambda r: r[0],
+            [
+                ("Update Department", self.update_department),
+                ("Delete Department", self.delete_department),
+                ("Search Department", self.search_department),
+                ("Show All Departments", self.open_departments)
+            ]
+        )
+
+    def add_department(self):
+
+        name = self.get_value("name")
+
+        if not name:
+            messagebox.showwarning(
+                "Warning",
+                "Enter department name"
+            )
+            return
+
+        try:
+            self.cursor.execute(
+                "INSERT INTO departments (department_name) VALUES (?)",
+                (name,)
+            )
+
+            self.conn.commit()
+
+            messagebox.showinfo(
+                "Success",
+                "Department added"
+            )
+
+            self.open_departments()
+
+        except sqlite3.IntegrityError:
+            messagebox.showerror(
+                "Error",
+                "Department already exists"
+            )
+
+    def update_department(self):
+
+        old_name = self.get_value("name")
+        new_name = self.get_value("new_name")
+
+        if not old_name or not new_name:
+            messagebox.showwarning(
+                "Warning",
+                "Enter the current department name and the new name"
+            )
+            return
+
+        self.cursor.execute(
+            "SELECT department_id FROM departments WHERE department_name=?",
+            (old_name,)
+        )
+
+        if self.cursor.fetchone() is None:
+            messagebox.showerror(
+                "Error",
+                "Department does not exist"
+            )
+            return
+
+        try:
+            self.cursor.execute(
+                """
+                UPDATE departments
+                SET department_name=?
+                WHERE department_name=?
+                """,
+                (new_name, old_name)
+            )
+
+            self.conn.commit()
+
+            messagebox.showinfo(
+                "Success",
+                "Department updated successfully"
+            )
+
+            self.open_departments()
+
+        except sqlite3.IntegrityError:
+            messagebox.showerror(
+                "Error",
+                "This department name already exists"
+            )
+
+    def delete_department(self):
+
+        name = self.get_value("name")
+
+        if not name:
+            messagebox.showwarning(
+                "Warning",
+                "Enter department name"
+            )
+            return
+
+        self.cursor.execute(
+            "SELECT department_id FROM departments WHERE department_name=?",
+            (name,)
+        )
+
+        if self.cursor.fetchone() is None:
+            messagebox.showerror(
+                "Error",
+                "Department does not exist"
+            )
+            return
+
+        self.cursor.execute(
+            """
+            SELECT student_id
+            FROM students
+            WHERE department=?
+            LIMIT 1
+            """,
+            (name,)
+        )
+
+        student_exists = self.cursor.fetchone()
+
+        self.cursor.execute(
+            """
+            SELECT course_id
+            FROM courses
+            WHERE department=?
+            LIMIT 1
+            """,
+            (name,)
+        )
+
+        course_exists = self.cursor.fetchone()
+
+        if student_exists or course_exists:
+            messagebox.showerror(
+                "Cannot Delete",
+                "This department is used by a student or a course."
+            )
+            return
+
+        confirm = messagebox.askyesno(
+            "Confirm Delete",
+            f"Are you sure you want to delete {name}?"
+        )
+
+        if not confirm:
+            return
+
+        self.cursor.execute(
+            "DELETE FROM departments WHERE department_name=?",
+            (name,)
+        )
+
+        self.conn.commit()
+
+        messagebox.showinfo(
+            "Success",
+            "Department deleted successfully"
+        )
+
+        self.open_departments()
+
+    # SEARCH DEPARTMENT
+
+    def search_department(self):
+
+        name = self.get_value("name")
+
+        if not name:
+            messagebox.showwarning(
+                "Warning",
+                "Enter department name to search"
+            )
+            return
+
+        self.listbox.delete(0, tk.END)
+
+        self.cursor.execute(
+            """
+            SELECT department_name
+            FROM departments
+            WHERE department_name LIKE ?
+            """,
+            (f"%{name}%",)
+        )
+
+        rows = self.cursor.fetchall()
+
+        if not rows:
+            messagebox.showinfo(
+                "Search",
+                "No department found"
+            )
+            return
+
+        for row in rows:
+            self.listbox.insert(
+                tk.END,
+                row[0]
+            )
+                # COURSES
+
+    def open_courses(self):
+        self.create_page(
+            "Courses Management",
+            [
+                ("name", "Course Name", "entry", []),
+                ("id", "Course ID", "entry", []),
+                ("department", "Department", "entry", []),
+                ("hours", "Credit Hours", "entry", []),
+                ("new_name", "New Course Name (for Update)", "entry", []),
+                ("new_department", "New Department (for Update)", "entry", []),
+                ("new_hours", "New Credit Hours (for Update)", "entry", [])
+            ],
+            "Add Course",
+            self.add_course,
+            """
+            SELECT course_id, course_name, department, credit_hours
+            FROM courses
+            """,
+            lambda r: (
+                f"ID: {r[0]} | Course: {r[1]} | "
+                f"Department: {r[2]} | Hours: {r[3]}"
+            ),
+            [
+                ("Update Course", self.update_course),
+                ("Show All Courses", self.open_courses)
+            ]
+        )
+
+    def add_course(self):
+
+        name = self.get_value("name")
+        cid = self.get_value("id")
+        dept = self.get_value("department")
+        hours = self.get_value("hours")
+
+        if not name or not cid or not dept or not hours:
+            messagebox.showwarning(
+                "Warning",
+                "Fill all fields"
+            )
+            return
+
+        try:
+            hours = int(hours)
+
+            if hours <= 0:
+                raise ValueError
+
+        except ValueError:
+            messagebox.showerror(
+                "Error",
+                "Enter valid credit hours"
+            )
+            return
+
+        try:
+            self.cursor.execute(
+                """
+                INSERT INTO courses
+                VALUES (?, ?, ?, ?)
+                """,
+                (cid, name, dept, hours)
+            )
+
+            self.conn.commit()
+
+            messagebox.showinfo(
+                "Success",
+                "Course added"
+            )
+
+            self.open_courses()
+
+        except sqlite3.IntegrityError:
+            messagebox.showerror(
+                "Error",
+                "Course ID already exists"
+            )
+
+    def update_course(self):
+
+        cid = self.get_value("id")
+        name = self.get_value("new_name")
+        dept = self.get_value("new_department")
+        hours = self.get_value("new_hours")
+
+        if not cid or not name or not dept or not hours:
+            messagebox.showwarning(
+                "Warning",
+                "Fill all update fields"
+            )
+            return
+
+        try:
+            hours = int(hours)
+
+            if hours <= 0:
+                raise ValueError
+
+        except ValueError:
+            messagebox.showerror(
+                "Error",
+                "Enter valid credit hours"
+            )
+            return
+
+        self.cursor.execute(
+            """
+            SELECT course_id
+            FROM courses
+            WHERE course_id=?
+            """,
+            (cid,)
+        )
+
+        if self.cursor.fetchone() is None:
+            messagebox.showerror(
+                "Error",
+                "Course ID does not exist"
+            )
+            return
+
+        self.cursor.execute(
+            """
+            UPDATE courses
+            SET course_name=?,
+                department=?,
+                credit_hours=?
+            WHERE course_id=?
+            """,
